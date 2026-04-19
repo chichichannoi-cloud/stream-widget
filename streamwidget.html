@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Living Sky Time Widget</title>
+
+<style>
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "Segoe UI", sans-serif;
+  background: #0b1220;
+}
+
+/* 🌫️ GLASS WIDGET */
+.widget {
+  width: 300px;
+  padding: 20px;
+  border-radius: 22px;
+  color: white;
+  position: relative;
+  overflow: hidden;
+
+  background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+
+  border: 1px solid rgba(255,255,255,0.15);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  transition: background 1s ease;
+}
+
+/* CONTENT */
+.content {
+  position: relative;
+  z-index: 5;
+}
+
+.label {
+  font-size: 12px;
+  opacity: 0.9;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.time {
+  font-size: 38px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.date {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+/* ☀️ ORBIT */
+.orbit {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  height: 40px;
+}
+
+.celestial {
+  position: absolute;
+  font-size: 18px;
+  transition: left 1s ease;
+}
+
+/* 🌧️ RAIN */
+.rain-drop {
+  position: absolute;
+  width: 2px;
+  height: 12px;
+  background: rgba(255,255,255,0.6);
+  top: -10px;
+  animation: fall linear infinite;
+}
+
+@keyframes fall {
+  to {
+    transform: translateY(250px);
+    opacity: 0;
+  }
+}
+
+/* ❄️ SNOW */
+.snowflake {
+  position: absolute;
+  color: white;
+  font-size: 10px;
+  top: -10px;
+  animation: snowFall linear infinite;
+}
+
+@keyframes snowFall {
+  to {
+    transform: translateY(260px) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* 🌫️ FOG */
+.fog {
+  position: absolute;
+  width: 200%;
+  height: 100%;
+  background: rgba(200,200,200,0.08);
+  filter: blur(25px);
+  animation: drift 10s infinite alternate ease-in-out;
+}
+
+@keyframes drift {
+  from { transform: translateX(-20%); }
+  to { transform: translateX(20%); }
+}
+
+/* ✨ STARS */
+.star {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: white;
+  border-radius: 50%;
+  opacity: 0;
+  animation: twinkle 2.5s infinite ease-in-out;
+}
+
+@keyframes twinkle {
+  0%,100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="widget" id="widget">
+
+  <div class="orbit">
+    <div class="celestial" id="celestial">☀️</div>
+  </div>
+
+  <div class="content">
+    <div class="label" id="label">Loading...</div>
+    <div class="time" id="time">--:--</div>
+    <div class="date" id="date">...</div>
+  </div>
+
+</div>
+
+<script>
+let weatherData;
+let sunrise = 6;
+let sunset = 18;
+
+/* 🌍 GEO + WEATHER */
+async function initWeather() {
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=sunrise,sunset&current=weathercode&timezone=auto`;
+
+    const res = await fetch(url);
+    weatherData = await res.json();
+
+    sunrise = new Date(weatherData.daily.sunrise[0]).getHours();
+    sunset = new Date(weatherData.daily.sunset[0]).getHours();
+  });
+}
+
+/* 🌤️ WEATHER STATE */
+function getWeatherState(code) {
+  if (code === 0) return "clear";
+  if (code <= 3) return "clouds";
+  if (code <= 48) return "fog";
+  if (code <= 67) return "rain";
+  if (code <= 77) return "snow";
+  return "storm";
+}
+
+/* 🌅 SKY GRADIENT */
+function getSky(hour) {
+  const isDay = hour >= sunrise && hour < sunset;
+
+  if (!isDay) {
+    return "linear-gradient(270deg,#050814,#0b1a3a,#141b3d)";
+  }
+
+  const p = (hour - sunrise) / (sunset - sunrise);
+
+  if (p < 0.25)
+    return "linear-gradient(270deg,#ff9966,#ffcc70,#ffd6a5)";
+
+  if (p < 0.7)
+    return "linear-gradient(270deg,#36d1dc,#5b86e5,#7cc7ff)";
+
+  return "linear-gradient(270deg,#ff512f,#dd2476,#f09819)";
+}
+
+/* ☀️ MOON + SUN POSITION */
+function updateCelestial(hour) {
+  const el = document.getElementById("celestial");
+  const isDay = hour >= sunrise && hour < sunset;
+
+  el.textContent = isDay ? "☀️" : "🌙";
+
+  let p;
+
+  if (isDay) {
+    p = (hour - sunrise) / (sunset - sunrise);
+  } else {
+    p = hour < sunrise
+      ? (hour + 24 - sunset) / (24 - sunset + sunrise)
+      : (hour - sunset) / (24 - sunset + sunrise);
+  }
+
+  el.style.left = `${p * 100}%`;
+}
+
+/* 🌧️ RAIN */
+function rain() {
+  const w = document.getElementById("widget");
+
+  for (let i = 0; i < 40; i++) {
+    const d = document.createElement("div");
+    d.className = "rain-drop";
+    d.style.left = Math.random() * 100 + "%";
+    d.style.animationDuration = (0.5 + Math.random()) + "s";
+    w.appendChild(d);
+  }
+}
+
+/* ❄️ SNOW */
+function snow() {
+  const w = document.getElementById("widget");
+
+  for (let i = 0; i < 25; i++) {
+    const s = document.createElement("div");
+    s.className = "snowflake";
+    s.textContent = "❄";
+    s.style.left = Math.random() * 100 + "%";
+    s.style.animationDuration = (2 + Math.random() * 3) + "s";
+    w.appendChild(s);
+  }
+}
+
+/* 🌫️ FOG */
+function fog() {
+  const f = document.createElement("div");
+  f.className = "fog";
+  document.getElementById("widget").appendChild(f);
+}
+
+/* ✨ STARS */
+function stars() {
+  const w = document.getElementById("widget");
+
+  for (let i = 0; i < 30; i++) {
+    const s = document.createElement("div");
+    s.className = "star";
+    s.style.top = Math.random() * 100 + "%";
+    s.style.left = Math.random() * 100 + "%";
+    s.style.animationDelay = Math.random() * 3 + "s";
+    w.appendChild(s);
+  }
+}
+
+/* 🌦️ APPLY EFFECTS */
+function effects(state, hour) {
+  const w = document.getElementById("widget");
+
+  w.querySelectorAll(".rain-drop,.snowflake,.fog,.star").forEach(e => e.remove());
+
+  if (state === "rain") rain();
+  if (state === "snow") snow();
+  if (state === "fog") fog();
+
+  if (hour < sunrise || hour >= sunset) stars();
+}
+
+/* ⏰ TIME */
+function formatTime(d) {
+  return d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true
+  });
+}
+
+/* 🔁 MAIN LOOP */
+function update() {
+  const now = new Date();
+  const hour = now.getHours();
+
+  const code = weatherData?.current?.weathercode ?? 0;
+  const state = getWeatherState(code);
+
+  document.getElementById("time").textContent = formatTime(now);
+  document.getElementById("date").textContent =
+    now.toDateString();
+
+  document.getElementById("label").innerHTML =
+    `${state.toUpperCase()}`;
+
+  document.getElementById("widget").style.background =
+    getSky(hour);
+
+  updateCelestial(hour);
+  effects(state, hour);
+}
+
+/* START */
+initWeather();
+setInterval(update, 1000);
+update();
+
+</script>
+
+</body>
+</html>
